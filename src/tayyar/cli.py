@@ -12,7 +12,14 @@ from tayyar.agent import IntersectionAgent
 from tayyar.arrivals import ArrivalProcess
 from tayyar.bus import MessageBus
 from tayyar.config import ConfigError, ExperimentConfig, load_demand, load_experiment
-from tayyar.metrics import MetricsRecorder
+from tayyar.metrics import (
+    MetricsRecorder,
+    RunSummary,
+    evaluate_hypotheses,
+    format_aggregate_table,
+    write_hypothesis_json,
+    write_summaries_csv,
+)
 from tayyar.network import load_network
 from tayyar.policies import make_policy
 from tayyar.simulator import AgentConfig, PolicyConfig, RunResult, SimConfig, Simulator
@@ -165,6 +172,32 @@ def main(argv: Sequence[str] | None = None) -> int:
             trace_vehicles=args.trace_vehicles,
         )
         write_run_outputs(Path(args.out), recorder, write_summary_file=True)
+        return 0
+
+    if args.command == "compare":
+        exp = load_experiment(args.experiment)
+        out_root = Path(args.out)
+        out_root.mkdir(parents=True, exist_ok=True)
+        summaries: list[RunSummary] = []
+
+        for policy_name in ("fixed", "local", "cooperative"):
+            for seed in exp.seeds:
+                trace_vehicles = seed == 7
+                result, recorder = run_single(
+                    exp,
+                    exp_file=args.experiment,
+                    policy_override=policy_name,
+                    seed_override=seed,
+                    trace_vehicles=trace_vehicles,
+                )
+                summaries.append(result.summary)
+                run_dir = out_root / "runs" / f"{policy_name}_seed{seed}"
+                write_run_outputs(run_dir, recorder, write_summary_file=False)
+
+        write_summaries_csv(str(out_root / "summary.csv"), summaries)
+        report = evaluate_hypotheses(summaries, h2_tolerance_pct=exp.h2_tolerance_pct)
+        print(format_aggregate_table(report))
+        write_hypothesis_json(str(out_root / "hypothesis.json"), report)
         return 0
 
     raise NotImplementedError(f"Subcommand '{args.command}' is scheduled for a later milestone")

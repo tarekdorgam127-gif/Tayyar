@@ -60,5 +60,22 @@
    - `conda run -n scientific-visualization pytest -q tests/test_signals.py tests/test_policies.py tests/test_metrics.py tests/test_determinism.py` -> `9 passed in 0.38s`.
    - `tayyar run` `local` vs `cooperative --w-neighbour 0.0` (seed 1) -> `W0_EQUIV_OK` (all 4 CSVs match byte-for-byte after dropping `policy` column).
 
+---
+
+## Step 5: 60-Run Comparison, Statistical Aggregation & Hypothesis Evaluation (M5) — DONE
+1. **Shared Statistical Aggregation & Hypothesis Engine (`src/tayyar/metrics.py`)**:
+   - Implemented `MetricAggregate`, `load_summary_csv`, `compute_aggregate` (`n=20, t=2.093`), `evaluate_hypotheses` (paired H1 difference CI `mean(d) + 2.093*sd/sqrt(20) < 0`, H2 Corridor B mean ratio `<= 1 + h2_tolerance_pct/100`), `format_aggregate_table`, and `write_hypothesis_json`.
+2. **Comparison CLI & Experiment Drivers (`cli.py`, `experiments/{run_comparison,plot_results}.py`)**:
+   - Implemented `tayyar compare` running all 3 policies across `seeds=0..19` (60 runs, writing `positions.csv` for seed 7), generating 60-row `results/summary.csv` and `results/hypothesis.json`.
+   - Created thin wrappers `experiments/run_comparison.py` and `experiments/plot_results.py` (with `matplotlib` chart rendering) reusing `tayyar.metrics`.
+3. **Verification Results (`PASS`)**:
+   - Added `tests/test_aggregation.py` and `tests/test_hypothesis.py` (`4 passed in 0.04s`).
+   - 60-run results (`configs/experiment_default.json`):
+     - `fixed`: Wait `28.92s [28.53, 29.31]`, A `32.98s`, B `20.62s`, Cross `20.49s`, Trip `47.86s`, Thru `3058.4 v/h`, Comp `2804`.
+     - `local`: Wait `23.35s [22.97, 23.73]`, A `19.98s`, B `22.01s`, Cross `35.60s`, Trip `42.31s`, Thru `3042.1 v/h`, Comp `2789`.
+     - `cooperative`: Wait `24.81s [24.30, 25.31]`, A `20.35s`, B `25.15s`, Cross `39.62s`, Trip `43.76s`, Thru `3041.2 v/h`, Comp `2788`.
+     - Verdicts: `h1_pass_vs_fixed=True` (`-4.1112s [-4.8158, -3.4067]`), `h1_pass_vs_local=False` (`+1.4552s [0.7460, 2.1644]`), `h2_pass_vs_fixed=False` (`+21.97%`), `h2_pass_vs_local=False` (`+14.29%`).
+
+
 
 

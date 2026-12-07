@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import csv
+import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
+
+T_CRIT_20 = 2.093
 
 CORRIDOR_A_ENTRY = frozenset({"L:W0-I00", "L:E0-I01"})
 CORRIDOR_B_ENTRY = frozenset({"L:W1-I10", "L:E1-I11"})
@@ -369,3 +372,246 @@ class MetricsRecorder:
             writer = csv.writer(fh, lineterminator="\n")
             writer.writerow(POSITIONS_HEADER)
             writer.writerows(self._position_rows)
+
+
+@dataclass(frozen=True)
+class MetricAggregate:
+    mean: float
+    sd: float
+    ci_half: float
+    ci_low: float
+    ci_high: float
+    n: int
+
+
+def _parse_optional_float(raw: str) -> float:
+    return math.nan if raw == "" else float(raw)
+
+
+def load_summary_csv(path: str) -> list[RunSummary]:
+    """Load per-run rows from a summary.csv file into RunSummary objects."""
+    summaries: list[RunSummary] = []
+    with Path(path).open("r", newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            summaries.append(
+                RunSummary(
+                    policy=row["policy"],
+                    seed=int(row["seed"]),
+                    measured_ticks=int(row["measured_ticks"]),
+                    mean_wait_s=_parse_optional_float(row["mean_wait_s"]),
+                    mean_trip_time_s=_parse_optional_float(row["mean_trip_time_s"]),
+                    throughput_per_hour=float(row["throughput_per_hour"]),
+                    mean_total_queue=float(row["mean_total_queue"]),
+                    completed_cars=int(row["completed_cars"]),
+                    cars_left_queued=int(row["cars_left_queued"]),
+                    cars_left_in_transit=int(row["cars_left_in_transit"]),
+                    switches_total=int(row["switches_total"]),
+                    mean_wait_a_s=_parse_optional_float(row["mean_wait_a_s"]),
+                    mean_wait_b_s=_parse_optional_float(row["mean_wait_b_s"]),
+                    mean_wait_cross_s=_parse_optional_float(row["mean_wait_cross_s"]),
+                    completed_a=int(row["completed_a"]),
+                    completed_b=int(row["completed_b"]),
+                    completed_cross=int(row["completed_cross"]),
+                )
+            )
+    return summaries
+
+
+def compute_aggregate(values: Sequence[float], t_crit: float = T_CRIT_20) -> MetricAggregate:
+    """Compute mean, sample SD, and 95% confidence interval using t_crit."""
+    clean = [float(v) for v in values if not math.isnan(float(v))]
+    n = len(clean)
+    if n == 0:
+        return MetricAggregate(math.nan, math.nan, math.nan, math.nan, math.nan, 0)
+    mean = sum(clean) / n
+    if n == 1:
+        return MetricAggregate(mean, 0.0, 0.0, mean, mean, 1)
+    var = sum((x - mean) ** 2 for x in clean) / (n - 1)
+    sd = math.sqrt(var)
+    ci_half = t_crit * sd / math.sqrt(n)
+    return MetricAggregate(mean, sd, ci_half, mean - ci_half, mean + ci_half, n)
+
+
+def _agg_dict(agg: MetricAggregate) -> dict[str, Any]:
+    return {
+        "mean": agg.mean,
+        "sd": agg.sd,
+        "ci_half": agg.ci_half,
+        "ci_low": agg.ci_low,
+        "ci_high": agg.ci_high,
+        "n": agg.n,
+    }
+
+
+def evaluate_hypotheses(
+    rows: Sequence[RunSummary],
+    *,
+    h2_tolerance_pct: float = 5.0,
+    t_crit: float = T_CRIT_20,
+) -> dict[str, Any]:
+    """Aggregate 20-seed policy metrics and evaluate H1 and H2 independently."""
+    by_policy: dict[str, dict[int, RunSummary]] = {}
+    for r in rows:
+        by_policy.setdefault(r.policy, {})[r.seed] = r
+
+    agg_fields = (
+        "mean_wait_s",
+        "mean_trip_time_s",
+        "throughput_per_hour",
+        "mean_total_queue",
+        "completed_cars",
+        "cars_left_queued",
+        "cars_left_in_transit",
+        "switches_total",
+        "mean_wait_a_s",
+        "mean_wait_b_s",
+        "mean_wait_cross_s",
+        "completed_a",
+        "completed_b",
+        "completed_cross",
+    )
+
+    policy_stats: dict[str, dict[str, Any]] = {}
+    for pol in sorted(by_policy.keys()):
+        pol_rows = [by_policy[pol][s] for s in sorted(by_policy[pol].keys())]
+        stats: dict[str, Any] = {}
+        for fname in agg_fields:
+            stats[fname] = _agg_dict(
+                compute_aggregate([float(getattr(r, fname)) for r in pol_rows], t_crit=t_crit)
+            )
+        policy_stats[pol] = stats
+
+    fixed_rows = by_policy.get("fixed", {})
+    if fixed_rows:
+        fixed_mean_wait = policy_stats["fixed"]["mean_wait_s"]["mean"]
+        for pol, stats in policy_stats.items():
+            pol_rows = by_policy[pol]
+            shared = sorted(set(fixed_rows.keys()) & set(pol_rows.keys()))
+            if shared and fixed_mean_wait > 0.0:
+                rel_vals = [
+                    (fixed_rows[s].mean_wait_s - pol_rows[s].mean_wait_s)
+                    / fixed_mean_wait
+                    * 100.0
+                    for s in shared
+                    if not (
+                        math.isnan(fixed_rows[s].mean_wait_s)
+                        or math.isnan(pol_rows[s].mean_wait_s)
+                    )
+                ]
+                stats["rel_improvement_vs_fixed_pct"] = _agg_dict(
+                    compute_aggregate(rel_vals, t_crit=t_crit)
+                )
+
+    def _paired_h1(policy_name: str, baseline_name: str) -> dict[str, Any]:
+        p_map = by_policy.get(policy_name, {})
+        b_map = by_policy.get(baseline_name, {})
+        shared = sorted(set(p_map.keys()) & set(b_map.keys()))
+        diffs = [
+            p_map[s].mean_wait_s - b_map[s].mean_wait_s
+            for s in shared
+            if not (math.isnan(p_map[s].mean_wait_s) or math.isnan(b_map[s].mean_wait_s))
+        ]
+        agg = compute_aggregate(diffs, t_crit=t_crit)
+        passed = bool(agg.n > 0 and not math.isnan(agg.ci_high) and agg.ci_high < 0.0)
+        return {**_agg_dict(agg), "pass": passed}
+
+    def _ratio_h2(policy_name: str, baseline_name: str) -> dict[str, Any]:
+        p_map = by_policy.get(policy_name, {})
+        b_map = by_policy.get(baseline_name, {})
+        p_vals = [r.mean_wait_b_s for r in p_map.values() if not math.isnan(r.mean_wait_b_s)]
+        b_vals = [r.mean_wait_b_s for r in b_map.values() if not math.isnan(r.mean_wait_b_s)]
+        p_mean = sum(p_vals) / len(p_vals) if p_vals else math.nan
+        b_mean = sum(b_vals) / len(b_vals) if b_vals else math.nan
+        limit = 1.0 + h2_tolerance_pct / 100.0
+        if math.isnan(p_mean) or math.isnan(b_mean) or b_mean == 0.0:
+            ratio = math.nan
+            pct_change = math.nan
+            passed = False
+        else:
+            ratio = p_mean / b_mean
+            pct_change = (ratio - 1.0) * 100.0
+            passed = bool(p_mean <= b_mean * limit)
+        return {
+            "coop_mean_wait_b_s": p_mean,
+            "baseline_mean_wait_b_s": b_mean,
+            "ratio": ratio,
+            "pct_change": pct_change,
+            "limit_ratio": limit,
+            "pass": passed,
+        }
+
+    h1_vs_fixed = _paired_h1("cooperative", "fixed")
+    h1_vs_local = _paired_h1("cooperative", "local")
+    h2_vs_fixed = _ratio_h2("cooperative", "fixed")
+    h2_vs_local = _ratio_h2("cooperative", "local")
+
+    return {
+        "h1_pass_vs_fixed": h1_vs_fixed["pass"],
+        "h1_pass_vs_local": h1_vs_local["pass"],
+        "h2_pass_vs_fixed": h2_vs_fixed["pass"],
+        "h2_pass_vs_local": h2_vs_local["pass"],
+        "h2_tolerance_pct": h2_tolerance_pct,
+        "t_crit": t_crit,
+        "policies": policy_stats,
+        "h1_vs_fixed": h1_vs_fixed,
+        "h1_vs_local": h1_vs_local,
+        "h2_vs_fixed": h2_vs_fixed,
+        "h2_vs_local": h2_vs_local,
+    }
+
+
+def format_aggregate_table(report: dict[str, Any]) -> str:
+    """Format a human-readable aggregate summary table covering network + 3 buckets + verdicts."""
+    lines = [
+        "Policy       | Wait(all) [95% CI]          | Wait(A)   | Wait(B)   | Wait(cross) | Trip(s)  | Thru(v/h) | Comp  | Q_left | T_left | Sw",
+        "-" * 130,
+    ]
+    policies = report["policies"]
+    for pol in ("fixed", "local", "cooperative"):
+        if pol not in policies:
+            continue
+        st = policies[pol]
+        w = st["mean_wait_s"]
+        wa = st["mean_wait_a_s"]["mean"]
+        wb = st["mean_wait_b_s"]["mean"]
+        wc = st["mean_wait_cross_s"]["mean"]
+        tr = st["mean_trip_time_s"]["mean"]
+        th = st["throughput_per_hour"]["mean"]
+        comp = st["completed_cars"]["mean"]
+        ql = st["cars_left_queued"]["mean"]
+        tl = st["cars_left_in_transit"]["mean"]
+        sw = st["switches_total"]["mean"]
+        lines.append(
+            f"{pol:<12} | {w['mean']:6.2f} [{w['ci_low']:6.2f}, {w['ci_high']:6.2f}] | "
+            f"{wa:9.2f} | {wb:9.2f} | {wc:11.2f} | {tr:8.2f} | {th:9.1f} | "
+            f"{comp:5.0f} | {ql:6.1f} | {tl:6.1f} | {sw:5.1f}"
+        )
+    lines.append("-" * 130)
+    h1f = report["h1_vs_fixed"]
+    h1l = report["h1_vs_local"]
+    h2f = report["h2_vs_fixed"]
+    h2l = report["h2_vs_local"]
+    lines.append(
+        f"H1 vs fixed: pass={report['h1_pass_vs_fixed']} "
+        f"(mean_diff={h1f['mean']:.4f}, 95% CI=[{h1f['ci_low']:.4f}, {h1f['ci_high']:.4f}])"
+    )
+    lines.append(
+        f"H1 vs local: pass={report['h1_pass_vs_local']} "
+        f"(mean_diff={h1l['mean']:.4f}, 95% CI=[{h1l['ci_low']:.4f}, {h1l['ci_high']:.4f}])"
+    )
+    lines.append(
+        f"H2 vs fixed: pass={report['h2_pass_vs_fixed']} "
+        f"(B_ratio={h2f['ratio']:.4f}, pct_change={h2f['pct_change']:+.2f}%, tol=+{report['h2_tolerance_pct']:.1f}%)"
+    )
+    lines.append(
+        f"H2 vs local: pass={report['h2_pass_vs_local']} "
+        f"(B_ratio={h2l['ratio']:.4f}, pct_change={h2l['pct_change']:+.2f}%, tol=+{report['h2_tolerance_pct']:.1f}%)"
+    )
+    return "\n".join(lines)
+
+
+def write_hypothesis_json(path: str, report: dict[str, Any]) -> None:
+    out_path = Path(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
