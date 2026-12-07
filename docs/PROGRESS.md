@@ -1,0 +1,20 @@
+# Tayyar — Step-by-Step Execution Log (`PROGRESS.md`)
+
+**Conda Environment**: `scientific-visualization` (`/home/ae/miniconda3/envs/scientific-visualization`, Python `3.11.15`, `matplotlib 3.11.1`, `pillow 12.3.0`, `pytest 9.1.1`, `/usr/bin/ffmpeg`).
+**Working Branch**: `feat/implementation`
+
+---
+
+## Step 1: Spec Verification, Conda Selection & M0 Packaging/Config Baseline — DONE
+1. **Locked Internal Design Resolutions (`docs/design_notes.md`)**:
+   - Bound `PolicyConfig` to `IntersectionAgent` without breaking the 3-argument signature, and specified tick-0 `GREEN_NS` initialization as if decided at tick `-1` (without counting tick-0 init in `switches_total`).
+   - Locked `state_remaining` tick-by-tick countdown invariant (`0..11` `GREEN_NS`, `12..14` `ALL_RED_AFTER_NS`, decision on final `ALL_RED` tick `14`, taking effect on `15`), and `switches_total` counting `GREEN_* -> ALL_RED_*` inside `[warmup_ticks, ticks - 1]`.
+   - Specified Knuth exact Poisson sampler (`math.exp(-lam)`) using stdlib `random.Random` only, Dijkstra shortest paths with lexicographic link-id tie-breaking, `feeding_approaches` orientation, `configs/network_single.json` + single-link route handling, `animate` signature, `math.nan` zero-completion `RunSummary` formatting, and `hypothesis.json` + `docs/presentation.md` format.
+2. **Created Project Scaffolding & Configuration Files**:
+   - `.gitignore`, `pyproject.toml`, `TODO.md`, and `configs/{network_grid2x2,network_single,demand_busy_corridor,experiment_default}.json`.
+   - `src/tayyar/{__init__,__main__,config,cli}.py` implementing full JSON schema & cross-reference validation (`ConfigError`) and CLI parser (`run`, `compare`, `animate`).
+   - `tests/test_config.py` covering default configs and fatal validation errors.
+3. **Verification Results (`PASS`)**:
+   - `conda run -n scientific-visualization python -m pip install --no-build-isolation --no-deps -e .` -> `tayyar-0.1.0` installed cleanly.
+   - `tayyar --help` and `python -m tayyar.cli --help` both list `run`, `compare`, `animate`.
+   - `conda run -n scientific-visualization pytest -q tests/test_config.py` -> `3 passed in 0.02s`.

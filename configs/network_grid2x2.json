@@ -1,0 +1,30 @@
+{
+  "intersections": ["I00", "I01", "I10", "I11"],
+  "phases": {"NS": ["N", "S"], "EW": ["E", "W"]},
+  "links": [
+    {"id": "L:W0-I00", "from": null, "to": "I00", "direction": "E", "travel_ticks": 6},
+    {"id": "L:E0-I01", "from": null, "to": "I01", "direction": "W", "travel_ticks": 6},
+    {"id": "L:W1-I10", "from": null, "to": "I10", "direction": "E", "travel_ticks": 6},
+    {"id": "L:E1-I11", "from": null, "to": "I11", "direction": "W", "travel_ticks": 6},
+    {"id": "L:N0-I00", "from": null, "to": "I00", "direction": "S", "travel_ticks": 6},
+    {"id": "L:S0-I10", "from": null, "to": "I10", "direction": "N", "travel_ticks": 6},
+    {"id": "L:N1-I01", "from": null, "to": "I01", "direction": "S", "travel_ticks": 6},
+    {"id": "L:S1-I11", "from": null, "to": "I11", "direction": "N", "travel_ticks": 6},
+    {"id": "L:I00-W0", "from": "I00", "to": null, "direction": "W", "travel_ticks": 6},
+    {"id": "L:I01-E0", "from": "I01", "to": null, "direction": "E", "travel_ticks": 6},
+    {"id": "L:I10-W1", "from": "I10", "to": null, "direction": "W", "travel_ticks": 6},
+    {"id": "L:I11-E1", "from": "I11", "to": null, "direction": "E", "travel_ticks": 6},
+    {"id": "L:I00-N0", "from": "I00", "to": null, "direction": "N", "travel_ticks": 6},
+    {"id": "L:I10-S0", "from": "I10", "to": null, "direction": "S", "travel_ticks": 6},
+    {"id": "L:I01-N1", "from": "I01", "to": null, "direction": "N", "travel_ticks": 6},
+    {"id": "L:I11-S1", "from": "I11", "to": null, "direction": "S", "travel_ticks": 6},
+    {"id": "L:I00-I01", "from": "I00", "to": "I01", "direction": "E", "travel_ticks": 12},
+    {"id": "L:I01-I00", "from": "I01", "to": "I00", "direction": "W", "travel_ticks": 12},
+    {"id": "L:I10-I11", "from": "I10", "to": "I11", "direction": "E", "travel_ticks": 12},
+    {"id": "L:I11-I10", "from": "I11", "to": "I10", "direction": "W", "travel_ticks": 12},
+    {"id": "L:I00-I10", "from": "I00", "to": "I10", "direction": "S", "travel_ticks": 12},
+    {"id": "L:I10-I00", "from": "I10", "to": "I00", "direction": "N", "travel_ticks": 12},
+    {"id": "L:I01-I11", "from": "I01", "to": "I11", "direction": "S", "travel_ticks": 12},
+    {"id": "L:I11-I01", "from": "I11", "to": "I01", "direction": "N", "travel_ticks": 12}
+  ]
+}
