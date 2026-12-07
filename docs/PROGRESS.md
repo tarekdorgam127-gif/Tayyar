@@ -18,3 +18,19 @@
    - `conda run -n scientific-visualization python -m pip install --no-build-isolation --no-deps -e .` -> `tayyar-0.1.0` installed cleanly.
    - `tayyar --help` and `python -m tayyar.cli --help` both list `run`, `compare`, `animate`.
    - `conda run -n scientific-visualization pytest -q tests/test_config.py` -> `3 passed in 0.02s`.
+
+---
+
+## Step 2: Topology, Seeded Arrivals, Vehicle Lifecycle & Core Recorder Types (M1) — DONE
+1. **Network Topology & Shortest-Path Routing (`src/tayyar/network.py`)**:
+   - Implemented frozen dataclasses `Approach`, `Link`, `Route`, `Network` and `load_network(path)`.
+   - Added sorted `neighbours`, `approaches_of`, and `feeding_approaches` (returning sorted neighbour -> tuple of feeding approach IDs, never link IDs).
+   - Added Dijkstra shortest-path precomputation with lexicographic link-ID tuple tie-breaking (`L:W0-I00 -> L:I11-E1` routes east on Corridor A then south via Cross 1) and §20 single-link boundary route support.
+2. **Seeded Arrivals, Core Metrics & M1 Vehicle Lifecycle (`arrivals.py`, `metrics.py`, `simulator.py`)**:
+   - Built `ArrivalProcess` using Knuth exact Poisson sampling over sorted OD pairs with stdlib `random.Random`.
+   - Implemented `CarRecord`, `RunSummary`, `MassBalanceError`, and `MetricsRecorder` (arrival/exit/tick accounting + step-7 mass balance check).
+   - Implemented `Car`, `AgentConfig`, `PolicyConfig`, `SimConfig`, `RunResult`, and `Simulator` step `5a`/`5b`/`5c` (minimum 1-tick queue stay, `5a` exemption from `5b` decrement so `travel_ticks=3` completes at `t+3`, service counters).
+3. **Verification Results (`PASS`)**:
+   - Added `tests/test_network.py`, `tests/test_arrivals.py`, and `tests/test_movement.py`.
+   - `conda run -n scientific-visualization pytest -q tests/test_config.py tests/test_network.py tests/test_arrivals.py tests/test_movement.py` -> `12 passed in 0.10s`.
+
