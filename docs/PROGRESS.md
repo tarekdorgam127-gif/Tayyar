@@ -103,6 +103,19 @@
 - **Hypothesis Verdicts**: `H1 vs fixed` = **PASS** (`-4.11s`); `H1 vs local` = **FAIL** (`+1.46s`); `H2 vs fixed` = **FAIL** (`+21.97% > 5%`); `H2 vs local` = **FAIL** (`+14.29% > 5%`).
 - **Key Architectural Lesson**: `local` pressure control already captures the Corridor A improvement (`-39.4%`), whereas un-discounted upstream neighbour weighting (`w_neighbour=0.5`) holds greens longer (fewer switches: `565.6` vs `614.8`), amplifying delays on Corridor B and cross streets.
 
+---
+
+## Visual Verification, Kaggle Validation & Parameter Sensitivity Check — DONE
+1. **Real Kaggle Dataset Validation (`fedesoriano/traffic-prediction-dataset`)**:
+   - Extracted peak hour `2017-06-13 18:00:00` across 4 junctions (`J1=119, J3=112, J2=41, J4=19`), scaled 7x to arterial vph in `configs/demand_kaggle_sample.json` and `configs/experiment_kaggle_sample.json`.
+   - 60-run comparison: `fixed` `26.81s [26.51, 27.10]` (A `30.10s`, B `20.91s`), `local` `22.76s [22.45, 23.08]` (A `19.20s`, B `20.70s`), `cooperative` `23.46s [23.01, 23.90]` (A `18.82s`, B `23.25s`). `H1 vs fixed: PASS` (`-3.35s`), `H1 vs local: FAIL` (`+0.69s`), `H2 vs fixed: FAIL` (`+11.19%`).
+2. **Parameter Sensitivity Sweep (`seeds 100..109`, default demand untouched)**:
+   - Tested `k_s_per_vehicle` in `{1.0, 1.5, 2.0}` and `w_neighbour` in `{0.00, 0.10, 0.25, 0.50}`.
+   - Finding: At `k=1.0, w=0.10`, `cooperative` drops total wait to `20.70s` (vs `fixed` `28.85s`) and **passes both `H1 vs fixed` and `H2 vs fixed` (`-0.1%`)**; at `k=1.5, w=0.10`, `cooperative` (`21.89s`) edges out `local` (`21.96s`) while passing `H2 vs fixed` (`+2.2%`).
+3. **Interactive Visual Inspector**:
+   - Created standalone HTML dashboard (`tayyar_visual_inspector.html`) embedding live seed-7 replay frames, default vs Kaggle tables, tuning sweep results, all 36 pytest checks, and hands-on CLI commands.
+
+
 
 
 

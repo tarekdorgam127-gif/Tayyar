@@ -1,0 +1,21 @@
+{
+  "network": "configs/network_grid2x2.json",
+  "demand": "configs/demand_kaggle_sample.json",
+  "seed": 0,
+  "ticks": 3600,
+  "warmup_ticks": 300,
+  "policy": "cooperative",
+  "green_min_s": 10,
+  "green_max_s": 45,
+  "fixed_green_s": 28,
+  "clearance_s": 3,
+  "lost_time_s": 3,
+  "service_ticks_per_vehicle": 1,
+  "k_s_per_vehicle": 2.0,
+  "w_neighbour": 0.5,
+  "hysteresis_vehicles": 1,
+  "message_delay_ticks": 1,
+  "stale_after_ticks": 5,
+  "h2_tolerance_pct": 5.0,
+  "seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+}

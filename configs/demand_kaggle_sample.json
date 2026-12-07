@@ -1,0 +1,13 @@
+{
+  "od": [
+    {"origin": "L:W0-I00", "destination": "L:I01-E0", "rate_vph": 833},
+    {"origin": "L:E0-I01", "destination": "L:I00-W0", "rate_vph": 784},
+    {"origin": "L:W1-I10", "destination": "L:I11-E1", "rate_vph": 287},
+    {"origin": "L:E1-I11", "destination": "L:I10-W1", "rate_vph": 133},
+    {"origin": "L:W0-I00", "destination": "L:I11-E1", "rate_vph": 210},
+    {"origin": "L:N0-I00", "destination": "L:I10-S0", "rate_vph": 140},
+    {"origin": "L:N1-I01", "destination": "L:I11-S1", "rate_vph": 140},
+    {"origin": "L:S0-I10", "destination": "L:I00-N0", "rate_vph": 140},
+    {"origin": "L:S1-I11", "destination": "L:I01-N1", "rate_vph": 140}
+  ]
+}
