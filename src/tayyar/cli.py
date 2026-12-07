@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Sequence
 
 from tayyar.agent import IntersectionAgent
+from tayyar.animate import animate
 from tayyar.arrivals import ArrivalProcess
 from tayyar.bus import MessageBus
 from tayyar.config import ConfigError, ExperimentConfig, load_demand, load_experiment
@@ -198,6 +199,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = evaluate_hypotheses(summaries, h2_tolerance_pct=exp.h2_tolerance_pct)
         print(format_aggregate_table(report))
         write_hypothesis_json(str(out_root / "hypothesis.json"), report)
+        return 0
+
+    if args.command == "animate":
+        animate(args.trace, args.out, stride=args.stride)
         return 0
 
     raise NotImplementedError(f"Subcommand '{args.command}' is scheduled for a later milestone")

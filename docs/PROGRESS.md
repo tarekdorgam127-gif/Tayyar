@@ -76,6 +76,34 @@
      - `cooperative`: Wait `24.81s [24.30, 25.31]`, A `20.35s`, B `25.15s`, Cross `39.62s`, Trip `43.76s`, Thru `3041.2 v/h`, Comp `2788`.
      - Verdicts: `h1_pass_vs_fixed=True` (`-4.1112s [-4.8158, -3.4067]`), `h1_pass_vs_local=False` (`+1.4552s [0.7460, 2.1644]`), `h2_pass_vs_fixed=False` (`+21.97%`), `h2_pass_vs_local=False` (`+14.29%`).
 
+---
+
+## Step 6: Animation Renderer, Reference Summary, Findings Report & Presentation (M6) — DONE
+1. **Animation Renderer & CLI (`src/tayyar/animate.py`, `src/tayyar/cli.py`)**:
+   - Implemented `animate(trace_path, out_path, *, stride=10, network_path="configs/network_grid2x2.json")` rendering the 2x2 network, green/red intersection squares with `NS`/`EW` labels, per-approach queue counters, link vehicle dots positioned at `(travel_ticks - remaining) / travel_ticks`, corridor legend, and caption (`tick`, `policy`, `seed`) using `FFMpegWriter` (10 fps) with `PillowWriter` GIF fallback.
+   - Wired `tayyar animate --trace ... --out ... --stride ...` into `cli.py`.
+2. **Reference Baseline, Charts, Report & Slides**:
+   - Saved known-good 60-run baseline in `results/reference/summary.csv`.
+   - Generated summary charts `docs/figures/network_wait_ci.png` and `docs/figures/corridor_buckets.png` via `experiments/plot_results.py`.
+   - Authored `docs/findings.md` (Cairo motivation, network + 3-bucket tables with 95% CIs, completed/leftover/switch counts, H1/H2 verdicts, and trade-off analysis) and `docs/presentation.md` slide deck.
+   - Updated `TODO.md` marking all 6 steps (M0–M6) complete.
+3. **Verification Results (`PASS`)**:
+   - `conda run -n scientific-visualization pytest -q` -> `36 passed in 0.48s` (all 12 test suites).
+   - `tayyar compare --experiment configs/experiment_default.json --out results/` + `cmp results/summary.csv results/reference/summary.csv` -> byte-identical (`exit 0`, empty diff).
+   - `tayyar animate --trace results/runs/cooperative_seed7/trace.csv --out /tmp/tayyar_demo.mp4` -> `503K` MP4 rendered cleanly.
+
+---
+
+## Final Summary & Feedback
+- **Status**: All 6 sequential steps (Milestones M0–M6) implemented, checkpointed, verified, and merged into `main`.
+- **Headline Quantitative Result (`configs/experiment_default.json`, 20 seeds)**:
+  - `fixed`: `28.92s` mean wait [`28.53`, `29.31`], Corridor A `32.98s`, Corridor B `20.62s`, Cross `20.49s`, Throughput `3058.4 v/h`.
+  - `local`: `23.35s` mean wait [`22.97`, `23.73`] (`-19.25%` vs `fixed`), Corridor A `19.98s`, Corridor B `22.01s`, Cross `35.60s`, Throughput `3042.1 v/h`.
+  - `cooperative`: `24.81s` mean wait [`24.30`, `25.31`] (`-14.22%` vs `fixed`), Corridor A `20.35s`, Corridor B `25.15s`, Cross `39.62s`, Throughput `3041.2 v/h`.
+- **Hypothesis Verdicts**: `H1 vs fixed` = **PASS** (`-4.11s`); `H1 vs local` = **FAIL** (`+1.46s`); `H2 vs fixed` = **FAIL** (`+21.97% > 5%`); `H2 vs local` = **FAIL** (`+14.29% > 5%`).
+- **Key Architectural Lesson**: `local` pressure control already captures the Corridor A improvement (`-39.4%`), whereas un-discounted upstream neighbour weighting (`w_neighbour=0.5`) holds greens longer (fewer switches: `565.6` vs `614.8`), amplifying delays on Corridor B and cross streets.
+
+
 
 
 
