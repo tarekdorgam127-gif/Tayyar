@@ -3,8 +3,116 @@
 from __future__ import annotations
 
 import argparse
+import random
 import sys
+from pathlib import Path
 from typing import Sequence
+
+from tayyar.agent import IntersectionAgent
+from tayyar.arrivals import ArrivalProcess
+from tayyar.bus import MessageBus
+from tayyar.config import ConfigError, ExperimentConfig, load_demand, load_experiment
+from tayyar.metrics import MetricsRecorder
+from tayyar.network import load_network
+from tayyar.policies import make_policy
+from tayyar.simulator import AgentConfig, PolicyConfig, RunResult, SimConfig, Simulator
+
+
+def _resolve_path(raw_path: str, exp_file: str) -> str:
+    p = Path(raw_path)
+    if p.is_file():
+        return str(p)
+    alt = Path(exp_file).resolve().parent.parent / p
+    if alt.is_file():
+        return str(alt)
+    return raw_path
+
+
+def run_single(
+    exp: ExperimentConfig,
+    *,
+    exp_file: str = "configs/experiment_default.json",
+    network_override: str | None = None,
+    demand_override: str | None = None,
+    policy_override: str | None = None,
+    seed_override: int | None = None,
+    w_neighbour_override: float | None = None,
+    ticks_override: int | None = None,
+    warmup_override: int | None = None,
+    trace_vehicles: bool = False,
+) -> tuple[RunResult, MetricsRecorder]:
+    net_path = _resolve_path(network_override or exp.network, exp_file)
+    dem_path = _resolve_path(demand_override or exp.demand, exp_file)
+    policy_name = policy_override or exp.policy
+    seed = exp.seed if seed_override is None else seed_override
+    w_neighbour = exp.w_neighbour if w_neighbour_override is None else w_neighbour_override
+    ticks = exp.ticks if ticks_override is None else ticks_override
+    warmup_ticks = exp.warmup_ticks if warmup_override is None else warmup_override
+
+    if not (0 <= seed <= 4294967295):
+        raise ConfigError(f"Invalid 'seed': {seed}")
+    if not (1 <= ticks <= 86400):
+        raise ConfigError(f"Invalid 'ticks': {ticks}")
+    if not (0 <= warmup_ticks < ticks):
+        raise ConfigError(f"Invalid 'warmup_ticks': {warmup_ticks} must be in [0, {ticks - 1}]")
+    if not (0.0 <= w_neighbour <= 1.0):
+        raise ConfigError(f"Invalid 'w_neighbour': {w_neighbour}")
+
+    network = load_network(net_path)
+    od = load_demand(dem_path)
+    arrivals = ArrivalProcess(od, network.routes, random.Random(seed))
+    bus = MessageBus(delay_ticks=exp.message_delay_ticks)
+
+    policy_cfg = PolicyConfig(
+        green_min_s=exp.green_min_s,
+        green_max_s=exp.green_max_s,
+        fixed_green_s=exp.fixed_green_s,
+        k_s_per_vehicle=exp.k_s_per_vehicle,
+        w_neighbour=w_neighbour,
+        hysteresis_vehicles=exp.hysteresis_vehicles,
+    )
+    agents = {
+        inter: IntersectionAgent(
+            AgentConfig(
+                intersection_id=inter,
+                clearance_s=exp.clearance_s,
+                lost_time_s=exp.lost_time_s,
+                stale_after_ticks=exp.stale_after_ticks,
+            ),
+            network,
+            make_policy(policy_name),
+            policy_cfg=policy_cfg,
+        )
+        for inter in network.intersections
+    }
+    sim_cfg = SimConfig(
+        seed=seed,
+        ticks=ticks,
+        warmup_ticks=warmup_ticks,
+        message_delay_ticks=exp.message_delay_ticks,
+        service_ticks_per_vehicle=exp.service_ticks_per_vehicle,
+        policy=policy_name,
+        agents={inter: a.cfg for inter, a in agents.items()},
+        policy_cfg=policy_cfg,
+    )
+    recorder = MetricsRecorder(
+        policy_name, seed, warmup_ticks, ticks, trace_vehicles=trace_vehicles
+    )
+    result = Simulator(network, agents, bus, arrivals, sim_cfg, recorder).run()
+    return result, recorder
+
+
+def write_run_outputs(
+    out_dir: Path, recorder: MetricsRecorder, *, write_summary_file: bool = True
+) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if write_summary_file:
+        recorder.write_summary(str(out_dir / "summary.csv"))
+    recorder.write_cars(str(out_dir / "cars.csv"))
+    recorder.write_queues(str(out_dir / "queues.csv"))
+    recorder.write_trace(str(out_dir / "trace.csv"))
+    if recorder.trace_vehicles:
+        recorder.write_positions(str(out_dir / "positions.csv"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,6 +149,24 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.command == "run":
+        exp = load_experiment(args.experiment)
+        _, recorder = run_single(
+            exp,
+            exp_file=args.experiment,
+            network_override=args.network,
+            demand_override=args.demand,
+            policy_override=args.policy,
+            seed_override=args.seed,
+            w_neighbour_override=args.w_neighbour,
+            ticks_override=args.ticks,
+            warmup_override=args.warmup_ticks,
+            trace_vehicles=args.trace_vehicles,
+        )
+        write_run_outputs(Path(args.out), recorder, write_summary_file=True)
+        return 0
+
     raise NotImplementedError(f"Subcommand '{args.command}' is scheduled for a later milestone")
 
 

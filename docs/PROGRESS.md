@@ -47,4 +47,18 @@
    - Added `tests/test_signals.py`, `tests/test_phase_selection.py`, `tests/test_messages.py`, and `tests/test_policies.py`.
    - `conda run -n scientific-visualization pytest -q tests/test_signals.py tests/test_phase_selection.py tests/test_messages.py tests/test_policies.py` -> `16 passed in 0.23s`.
 
+---
+
+## Step 4: Full Metrics Serialization, `run` CLI, `w=0` CSV Equivalence & Determinism (M3 CLI + M4) — DONE
+1. **Metrics CSV Serialization & Warm-up Filtering (`src/tayyar/metrics.py`)**:
+   - Implemented `[warmup_ticks, ticks - 1]` measurement window filtering, entry-link corridor buckets (`A`, `B`, `cross`), zero-completion `math.nan -> ""` & `0.000000` formatting, and deterministic (`lineterminator="\n"`, `%.6f`) CSV writers: `write_summary`, `write_cars`, `write_queues`, `write_trace`, `write_positions`.
+2. **CLI `run` Subcommand & Trace Hooks (`src/tayyar/cli.py`, `src/tayyar/simulator.py`)**:
+   - Wired step 7 `state_remaining` and `--trace-vehicles` live vehicle snapshots into `MetricsRecorder`.
+   - Implemented `tayyar run` supporting `--experiment`, `--network`, `--demand`, `--policy`, `--seed`, `--out`, `--w-neighbour`, `--ticks`, `--warmup-ticks`, and `--trace-vehicles`.
+3. **Verification Results (`PASS`)**:
+   - Added `tests/test_metrics.py` and `tests/test_determinism.py`.
+   - `conda run -n scientific-visualization pytest -q tests/test_signals.py tests/test_policies.py tests/test_metrics.py tests/test_determinism.py` -> `9 passed in 0.38s`.
+   - `tayyar run` `local` vs `cooperative --w-neighbour 0.0` (seed 1) -> `W0_EQUIV_OK` (all 4 CSVs match byte-for-byte after dropping `policy` column).
+
+
 

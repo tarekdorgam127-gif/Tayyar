@@ -133,15 +133,18 @@ class Simulator:
 
         # 4. Act
         states: dict[str, str] = {}
+        state_remaining: dict[str, int] = {}
         served_approaches: set[str] = set()
         for inter in self._sorted_intersections:
             agent = self.agents.get(inter)
             if agent is None:
                 # M1 movement tests without IntersectionAgent serve all approaches.
                 states[inter] = "GREEN_ALL"
+                state_remaining[inter] = 0
                 served_approaches.update(self._approaches_by_inter[inter])
             else:
                 states[inter] = agent.state
+                state_remaining[inter] = getattr(agent, "state_remaining", 0)
                 if hasattr(agent, "served_approaches"):
                     served_approaches.update(agent.served_approaches())
 
@@ -220,12 +223,25 @@ class Simulator:
                         self.bus.send(msg)
 
         # 7. Record
+        live_cars: list[Car] = []
+        trace_vehicles = getattr(self.recorder, "trace_vehicles", False)
         for ap_id in self._sorted_approach_ids:
             for car in self._queues[ap_id]:
                 car.stopped_ticks += 1
+                if trace_vehicles:
+                    live_cars.append(car)
+        if trace_vehicles:
+            live_cars.extend(self._in_transit.values())
 
         queue_counts = {ap_id: len(self._queues[ap_id]) for ap_id in self._sorted_approach_ids}
-        self.recorder.record_tick(t, queue_counts, states, len(self._in_transit))
+        self.recorder.record_tick(
+            t,
+            queue_counts,
+            states,
+            len(self._in_transit),
+            state_remaining=state_remaining,
+            live_cars=live_cars,
+        )
         self._tick += 1
 
     def run(self) -> RunResult:

@@ -2,12 +2,57 @@
 
 from __future__ import annotations
 
+import csv
 import math
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from typing import Any, Iterable
 
 CORRIDOR_A_ENTRY = frozenset({"L:W0-I00", "L:E0-I01"})
 CORRIDOR_B_ENTRY = frozenset({"L:W1-I10", "L:E1-I11"})
+
+SUMMARY_HEADER = [
+    "policy",
+    "seed",
+    "measured_ticks",
+    "mean_wait_s",
+    "mean_trip_time_s",
+    "throughput_per_hour",
+    "mean_total_queue",
+    "completed_cars",
+    "cars_left_queued",
+    "cars_left_in_transit",
+    "switches_total",
+    "mean_wait_a_s",
+    "mean_wait_b_s",
+    "mean_wait_cross_s",
+    "completed_a",
+    "completed_b",
+    "completed_cross",
+]
+CARS_HEADER = [
+    "policy",
+    "seed",
+    "car_id",
+    "entered_tick",
+    "exited_tick",
+    "stopped_ticks",
+    "entry_link",
+    "exit_link",
+    "completed",
+]
+QUEUES_HEADER = ["policy", "seed", "tick", "intersection", "approach", "queue_len"]
+TRACE_HEADER = [
+    "policy",
+    "seed",
+    "tick",
+    "intersection",
+    "state",
+    "state_remaining",
+    "queue_total",
+    "n_transit",
+]
+POSITIONS_HEADER = ["policy", "seed", "tick", "car_id", "link", "remaining", "state"]
 
 
 class MassBalanceError(RuntimeError):
@@ -60,14 +105,61 @@ def _mean_or_nan(values: list[float]) -> float:
     return sum(values) / len(values)
 
 
-class MetricsRecorder:
-    """Collects per-vehicle and per-tick metrics with mass-balance checks."""
+def format_float(value: float) -> str:
+    if math.isnan(value):
+        return ""
+    return f"{value:.6f}"
 
-    def __init__(self, policy: str, seed: int, warmup_ticks: int, ticks: int) -> None:
+
+def summary_to_row(s: RunSummary) -> list[Any]:
+    return [
+        s.policy,
+        s.seed,
+        s.measured_ticks,
+        format_float(s.mean_wait_s),
+        format_float(s.mean_trip_time_s),
+        format_float(s.throughput_per_hour),
+        format_float(s.mean_total_queue),
+        s.completed_cars,
+        s.cars_left_queued,
+        s.cars_left_in_transit,
+        s.switches_total,
+        format_float(s.mean_wait_a_s),
+        format_float(s.mean_wait_b_s),
+        format_float(s.mean_wait_cross_s),
+        s.completed_a,
+        s.completed_b,
+        s.completed_cross,
+    ]
+
+
+def write_summaries_csv(path: str, summaries: Iterable[RunSummary]) -> None:
+    out_path = Path(path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh, lineterminator="\n")
+        writer.writerow(SUMMARY_HEADER)
+        for s in summaries:
+            writer.writerow(summary_to_row(s))
+
+
+class MetricsRecorder:
+    """Collects per-vehicle and per-tick metrics, CSV outputs, and mass-balance checks."""
+
+    def __init__(
+        self,
+        policy: str,
+        seed: int,
+        warmup_ticks: int,
+        ticks: int,
+        *,
+        trace_vehicles: bool = False,
+    ) -> None:
         self.policy = policy
         self.seed = seed
         self.warmup_ticks = warmup_ticks
         self.ticks = ticks
+        self.trace_vehicles = trace_vehicles
 
         self._cars: list[Any] = []
         self._n_entered = 0
@@ -77,7 +169,10 @@ class MetricsRecorder:
         self._switches_total = 0
         self._prev_states: dict[str, str] | None = None
         self._final_queues: dict[str, int] = {}
+        self._final_tick = -1
         self._last_n_transit = 0
+        self._trace_rows: list[tuple[Any, ...]] = []
+        self._position_rows: list[tuple[Any, ...]] = []
         self.mass_balance_ok = True
 
     def record_arrival(self, car: Any) -> None:
@@ -94,6 +189,9 @@ class MetricsRecorder:
         queues: dict[str, int],
         states: dict[str, str],
         n_transit: int,
+        *,
+        state_remaining: dict[str, int] | None = None,
+        live_cars: Iterable[Any] = (),
     ) -> None:
         total_queued = sum(queues.values())
         if self._n_entered != self._n_exited + total_queued + n_transit:
@@ -116,16 +214,47 @@ class MetricsRecorder:
 
         self._prev_states = dict(states)
         self._final_queues = dict(queues)
+        self._final_tick = tick
         self._last_n_transit = n_transit
+
+        rem_map = state_remaining or {}
+        for inter in sorted(states.keys()):
+            q_total = sum(
+                q for ap_id, q in queues.items() if ap_id.startswith(f"{inter}:")
+            )
+            self._trace_rows.append(
+                (
+                    self.policy,
+                    self.seed,
+                    tick,
+                    inter,
+                    states[inter],
+                    rem_map.get(inter, 0),
+                    q_total,
+                    n_transit,
+                )
+            )
+
+        if self.trace_vehicles:
+            for car in sorted(live_cars, key=lambda c: c.id):
+                if car.state != "EXITED":
+                    self._position_rows.append(
+                        (
+                            self.policy,
+                            self.seed,
+                            tick,
+                            car.id,
+                            car.link,
+                            car.remaining,
+                            car.state,
+                        )
+                    )
 
     def car_records(self) -> tuple[CarRecord, ...]:
         records: list[CarRecord] = []
-        for car in self._cars:
-            completed = (
-                car.exited_tick is not None
-                and self.warmup_ticks <= car.exited_tick < self.ticks
-            )
-            exit_link = car.route.destination if car.exited_tick is not None else None
+        for car in sorted(self._cars, key=lambda c: c.id):
+            exited = car.exited_tick is not None
+            exit_link = car.route.destination if exited else None
             records.append(
                 CarRecord(
                     car_id=car.id,
@@ -134,7 +263,7 @@ class MetricsRecorder:
                     stopped_ticks=car.stopped_ticks,
                     entry_link=car.route.origin,
                     exit_link=exit_link,
-                    completed=completed,
+                    completed=exited,
                 )
             )
         return tuple(records)
@@ -189,10 +318,54 @@ class MetricsRecorder:
         )
 
     def write_summary(self, path: str) -> None:
-        raise NotImplementedError("Implemented in Step 4 (M4)")
+        write_summaries_csv(path, (self.summary(),))
 
     def write_cars(self, path: str) -> None:
-        raise NotImplementedError("Implemented in Step 4 (M4)")
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(CARS_HEADER)
+            for rec in self.car_records():
+                writer.writerow(
+                    [
+                        self.policy,
+                        self.seed,
+                        rec.car_id,
+                        rec.entered_tick,
+                        "" if rec.exited_tick is None else rec.exited_tick,
+                        rec.stopped_ticks,
+                        rec.entry_link,
+                        "" if rec.exit_link is None else rec.exit_link,
+                        1 if rec.completed else 0,
+                    ]
+                )
 
     def write_queues(self, path: str) -> None:
-        raise NotImplementedError("Implemented in Step 4 (M4)")
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        tick = self._final_tick if self._final_tick >= 0 else max(0, self.ticks - 1)
+        with out_path.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(QUEUES_HEADER)
+            for ap_id in sorted(self._final_queues.keys()):
+                inter = ap_id.split(":", 1)[0]
+                writer.writerow(
+                    [self.policy, self.seed, tick, inter, ap_id, self._final_queues[ap_id]]
+                )
+
+    def write_trace(self, path: str) -> None:
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(TRACE_HEADER)
+            writer.writerows(self._trace_rows)
+
+    def write_positions(self, path: str) -> None:
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(POSITIONS_HEADER)
+            writer.writerows(self._position_rows)
