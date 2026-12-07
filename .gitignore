@@ -1,3 +1,4 @@
+# Python & uv virtual environments
 __pycache__/
 *.py[cod]
 *$py.class
@@ -7,6 +8,21 @@ build/
 dist/
 .venv/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Generated simulation outputs (keep committed reference baseline)
 results/*
 !results/reference/
 !results/reference/**
+
+# Rendered media & OS clutter
+*.mp4
+*.gif
+.DS_Store
+
+# Internal agent / workflow artifacts not needed by collaborators
+.agents/
+docs/PLANNING_*.md
+docs/SENTINEL_HANDOFF.md
+docs/PROGRESS.md

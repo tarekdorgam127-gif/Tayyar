@@ -4,11 +4,9 @@ This document locks the 8 internal contract and wiring decisions verified agains
 
 ## 1. Environment & Stack Selection
 
-- **Selected Conda Environment**: `scientific-visualization` (`/home/ae/miniconda3/envs/scientific-visualization`, Python `3.11.15`, `matplotlib 3.11.1`, `pillow 12.3.0`, `pytest 9.1.1`, `setuptools 83.0.0`, `wheel 0.47.0`, `/usr/bin/ffmpeg` available).
-- **Rejected Alternatives**:
-  - `main` (389 packages, pip/conda `matplotlib` metadata discrepancy `3.11.0` vs `3.10.9`) — fallback only.
-  - `cv-cad`, `rag`, `scraping`, `base` — missing `pytest` (and/or `matplotlib`, `pillow`).
-  - No extra packages (`numpy`, `scipy`, `pandas`, `python-pptx`, etc.) are added; all math, Dijkstra routing, Knuth Poisson sampling, CSV/JSON serialization, and `t = 2.093` CIs use the Python standard library.
+- **Dependency Management**: Managed reproducibly via `uv` (`pyproject.toml`, `.python-version` pinned to `3.11`, and `uv.lock`), without a `requirements.txt` file.
+- **Core Stack**: Python `>= 3.10` (`3.11` locked), `matplotlib >= 3.7`, `pytest >= 7` (dev dependency group), and `ffmpeg` on `PATH` (with `Pillow` GIF fallback).
+- **No Unnecessary External Libraries**: Knuth Poisson sampling (`random.Random` + `math.exp`), Dijkstra shortest-path routing (`heapq`), `t = 2.093` CIs, CSV/JSON I/O, and CLI parsing all use the Python standard library.
 
 ## 2. Locked Design Resolutions (8 Internal Contract Checks)
 
