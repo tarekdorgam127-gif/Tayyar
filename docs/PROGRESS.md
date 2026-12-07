@@ -34,3 +34,17 @@
    - Added `tests/test_network.py`, `tests/test_arrivals.py`, and `tests/test_movement.py`.
    - `conda run -n scientific-visualization pytest -q tests/test_config.py tests/test_network.py tests/test_arrivals.py tests/test_movement.py` -> `12 passed in 0.10s`.
 
+---
+
+## Step 3: Signal State Machine, Message Bus & Control Policies (M2 + M3 Core) — DONE
+1. **Message Schema & Delayed Bus (`src/tayyar/messages.py`, `src/tayyar/bus.py`)**:
+   - Implemented `Message`, `MessageError`, `to_json`/`from_json` (checks 1–3).
+   - Implemented `MessageBus` with tick-delayed FIFO delivery in sorted recipient order.
+2. **Policies & Autonomous Agent (`src/tayyar/policies.py`, `src/tayyar/agent.py`)**:
+   - Implemented `Observation`, `NeighbourView`, `Decision`, `Policy` protocol, `round_half_up` (`math.floor(x + 0.5)`), `FixedPolicy`, and shared `LocalCooperativePolicy` (`w_eff = 0.0` vs `w_neighbour`).
+   - Implemented `IntersectionAgent` 4-state signal machine (`GREEN_NS -> ALL_RED_AFTER_NS -> GREEN_EW -> ALL_RED_AFTER_EW`), `lost_time_s`, `clearance_s`, tick-0 `GREEN_NS` init, `stale_after_ticks` (`<= 5`), and the 9-step ordered message validation pipeline (1–4 fatal `MessageError`, 5–9 non-fatal drops/ignores with rate-limited logging).
+3. **Verification Results (`PASS`)**:
+   - Added `tests/test_signals.py`, `tests/test_phase_selection.py`, `tests/test_messages.py`, and `tests/test_policies.py`.
+   - `conda run -n scientific-visualization pytest -q tests/test_signals.py tests/test_phase_selection.py tests/test_messages.py tests/test_policies.py` -> `16 passed in 0.23s`.
+
+
