@@ -25,7 +25,7 @@ Three signal control policies are compared under identical arrival streams (`see
 | **3** | **M2 + M3 Core — Signals & Bus** | `messages.py` (9-step validation), `bus.py` (delayed FIFO), `policies.py` (`round_half_up`, hysteresis), `agent.py` (4-state FSM), `tests/{test_signals,test_phase_selection,test_messages,test_policies}.py` | Exact §5 timeline, §8.1 vectors, staleness `t-5` vs `t-6`, `w=0` parity (`16 passed`) |
 | **4** | **M3 CLI + M4 — Metrics & Determinism** | `metrics.py` (warm-up window, `A`/`B`/`cross` buckets, CSV writers), `tayyar run`, `tests/{test_metrics,test_determinism}.py` | Byte-identical CSV reruns, `local` vs `cooperative --w-neighbour 0.0` CSV equivalence (`9 passed`) |
 | **5** | **M5 — 60-Run Comparison & Hypotheses** | `tayyar compare`, `t = 2.093` CIs, independent H1/H2 evaluation, `experiments/{run_comparison,plot_results}.py`, `tests/{test_aggregation,test_hypothesis}.py` | 60-row `summary.csv`, `hypothesis.json`, `1e-9` aggregation accuracy (`4 passed`) |
-| **6** | **M6 — Animation, Kaggle Sample & Reports** | `animate.py` (`FFMpegWriter` MP4 / `PillowWriter` GIF), `results/reference/summary.csv`, `configs/demand_kaggle_sample.json`, `docs/findings.md`, `docs/figures/*.png`, `uv.lock` | Full `uv run pytest -q` (`36 passed`), `cmp` with reference CSV, MP4 demo rendered |
+| **6** | **M6 — Animation, Kaggle Sample & Reports** | `animate.py` (`FFMpegWriter` MP4 / `PillowWriter` GIF, `--network`), `results/reference/summary.csv`, `configs/demand_kaggle_sample.json`, `experiments/prepare_kaggle_sample.py`, `docs/findings.md` (with 60-row appendix), `docs/figures/*.png`, `uv.lock`, `TODO.md` | Full `uv run pytest -q` (`41 passed`), end-to-end `compare` vs reference CSV, non-2x2 `animate` test |
 
 ---
 

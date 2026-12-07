@@ -68,6 +68,17 @@ def run_single(
 
     network = load_network(net_path)
     od = load_demand(dem_path)
+    entry_links = {lk.id for lk in network.links if lk.from_ is None}
+    exit_links = {lk.id for lk in network.links if lk.to is None}
+    for origin, destination in sorted(od.keys()):
+        if origin not in entry_links:
+            raise ConfigError(
+                f"Invalid demand 'origin' {origin!r}: not an entry link in network '{net_path}'"
+            )
+        if destination not in exit_links:
+            raise ConfigError(
+                f"Invalid demand 'destination' {destination!r}: not an exit link in network '{net_path}'"
+            )
     arrivals = ArrivalProcess(od, network.routes, random.Random(seed))
     bus = MessageBus(delay_ticks=exp.message_delay_ticks)
 
@@ -150,6 +161,8 @@ def build_parser() -> argparse.ArgumentParser:
     anim_p.add_argument("--trace", required=True)
     anim_p.add_argument("--out", required=True)
     anim_p.add_argument("--stride", type=int, default=10)
+    anim_p.add_argument("--network", default=None)
+    anim_p.add_argument("--experiment", default="configs/experiment_default.json")
 
     return parser
 
@@ -158,52 +171,65 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    if args.command == "run":
-        exp = load_experiment(args.experiment)
-        _, recorder = run_single(
-            exp,
-            exp_file=args.experiment,
-            network_override=args.network,
-            demand_override=args.demand,
-            policy_override=args.policy,
-            seed_override=args.seed,
-            w_neighbour_override=args.w_neighbour,
-            ticks_override=args.ticks,
-            warmup_override=args.warmup_ticks,
-            trace_vehicles=args.trace_vehicles,
-        )
-        write_run_outputs(Path(args.out), recorder, write_summary_file=True)
-        return 0
+    try:
+        if args.command == "run":
+            exp = load_experiment(args.experiment)
+            _, recorder = run_single(
+                exp,
+                exp_file=args.experiment,
+                network_override=args.network,
+                demand_override=args.demand,
+                policy_override=args.policy,
+                seed_override=args.seed,
+                w_neighbour_override=args.w_neighbour,
+                ticks_override=args.ticks,
+                warmup_override=args.warmup_ticks,
+                trace_vehicles=args.trace_vehicles,
+            )
+            write_run_outputs(Path(args.out), recorder, write_summary_file=True)
+            return 0
 
-    if args.command == "compare":
-        exp = load_experiment(args.experiment)
-        out_root = Path(args.out)
-        out_root.mkdir(parents=True, exist_ok=True)
-        summaries: list[RunSummary] = []
+        if args.command == "compare":
+            exp = load_experiment(args.experiment)
+            out_root = Path(args.out)
+            out_root.mkdir(parents=True, exist_ok=True)
+            summaries: list[RunSummary] = []
 
-        for policy_name in ("fixed", "local", "cooperative"):
-            for seed in exp.seeds:
-                trace_vehicles = seed == 7
-                result, recorder = run_single(
-                    exp,
-                    exp_file=args.experiment,
-                    policy_override=policy_name,
-                    seed_override=seed,
-                    trace_vehicles=trace_vehicles,
-                )
-                summaries.append(result.summary)
-                run_dir = out_root / "runs" / f"{policy_name}_seed{seed}"
-                write_run_outputs(run_dir, recorder, write_summary_file=False)
+            for policy_name in ("fixed", "local", "cooperative"):
+                for seed in exp.seeds:
+                    trace_vehicles = seed == 7
+                    result, recorder = run_single(
+                        exp,
+                        exp_file=args.experiment,
+                        policy_override=policy_name,
+                        seed_override=seed,
+                        trace_vehicles=trace_vehicles,
+                    )
+                    summaries.append(result.summary)
+                    run_dir = out_root / "runs" / f"{policy_name}_seed{seed}"
+                    write_run_outputs(run_dir, recorder, write_summary_file=False)
 
-        write_summaries_csv(str(out_root / "summary.csv"), summaries)
-        report = evaluate_hypotheses(summaries, h2_tolerance_pct=exp.h2_tolerance_pct)
-        print(format_aggregate_table(report))
-        write_hypothesis_json(str(out_root / "hypothesis.json"), report)
-        return 0
+            write_summaries_csv(str(out_root / "summary.csv"), summaries)
+            report = evaluate_hypotheses(summaries, h2_tolerance_pct=exp.h2_tolerance_pct)
+            print(format_aggregate_table(report))
+            write_hypothesis_json(str(out_root / "hypothesis.json"), report)
+            return 0
 
-    if args.command == "animate":
-        animate(args.trace, args.out, stride=args.stride)
-        return 0
+        if args.command == "animate":
+            net_path = args.network
+            if net_path is None:
+                exp_path = Path(args.experiment)
+                if exp_path.is_file():
+                    net_path = _resolve_path(
+                        load_experiment(args.experiment).network, args.experiment
+                    )
+                else:
+                    net_path = "configs/network_grid2x2.json"
+            animate(args.trace, args.out, stride=args.stride, network_path=net_path)
+            return 0
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     raise NotImplementedError(f"Subcommand '{args.command}' is scheduled for a later milestone")
 

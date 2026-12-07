@@ -11,6 +11,50 @@ from typing import Any, Iterable, Sequence
 
 T_CRIT_20 = 2.093
 
+_T_CRIT_95_TABLE: dict[int, float] = {
+    1: 12.706,
+    2: 4.303,
+    3: 3.182,
+    4: 2.776,
+    5: 2.571,
+    6: 2.447,
+    7: 2.365,
+    8: 2.306,
+    9: 2.262,
+    10: 2.228,
+    11: 2.201,
+    12: 2.179,
+    13: 2.160,
+    14: 2.145,
+    15: 2.131,
+    16: 2.120,
+    17: 2.110,
+    18: 2.101,
+    19: 2.093,
+    20: 2.086,
+    21: 2.080,
+    22: 2.074,
+    23: 2.069,
+    24: 2.064,
+    25: 2.060,
+    26: 2.056,
+    27: 2.052,
+    28: 2.048,
+    29: 2.045,
+    30: 2.042,
+}
+
+
+def t_crit_for_n(n: int) -> float:
+    """Two-tailed 95% Student's t critical value for sample size n (df = n - 1)."""
+    if n < 2:
+        return 0.0
+    df = n - 1
+    if df in _T_CRIT_95_TABLE:
+        return _T_CRIT_95_TABLE[df]
+    z = 1.959963984540054
+    return z + (z**3 + z) / (4.0 * df) + (5.0 * z**5 + 16.0 * z**3 + 3.0 * z) / (96.0 * df**2)
+
 CORRIDOR_A_ENTRY = frozenset({"L:W0-I00", "L:E0-I01"})
 CORRIDOR_B_ENTRY = frozenset({"L:W1-I10", "L:E1-I11"})
 
@@ -418,8 +462,8 @@ def load_summary_csv(path: str) -> list[RunSummary]:
     return summaries
 
 
-def compute_aggregate(values: Sequence[float], t_crit: float = T_CRIT_20) -> MetricAggregate:
-    """Compute mean, sample SD, and 95% confidence interval using t_crit."""
+def compute_aggregate(values: Sequence[float], t_crit: float | None = None) -> MetricAggregate:
+    """Compute mean, sample SD, and 95% confidence interval using Student's t for df=n-1."""
     clean = [float(v) for v in values if not math.isnan(float(v))]
     n = len(clean)
     if n == 0:
@@ -429,7 +473,8 @@ def compute_aggregate(values: Sequence[float], t_crit: float = T_CRIT_20) -> Met
         return MetricAggregate(mean, 0.0, 0.0, mean, mean, 1)
     var = sum((x - mean) ** 2 for x in clean) / (n - 1)
     sd = math.sqrt(var)
-    ci_half = t_crit * sd / math.sqrt(n)
+    crit = t_crit_for_n(n) if t_crit is None else t_crit
+    ci_half = crit * sd / math.sqrt(n)
     return MetricAggregate(mean, sd, ci_half, mean - ci_half, mean + ci_half, n)
 
 
@@ -448,9 +493,9 @@ def evaluate_hypotheses(
     rows: Sequence[RunSummary],
     *,
     h2_tolerance_pct: float = 5.0,
-    t_crit: float = T_CRIT_20,
+    t_crit: float | None = None,
 ) -> dict[str, Any]:
-    """Aggregate 20-seed policy metrics and evaluate H1 and H2 independently."""
+    """Aggregate per-seed policy metrics and evaluate H1 and H2 independently."""
     by_policy: dict[str, dict[int, RunSummary]] = {}
     for r in rows:
         by_policy.setdefault(r.policy, {})[r.seed] = r
@@ -546,13 +591,16 @@ def evaluate_hypotheses(
     h2_vs_fixed = _ratio_h2("cooperative", "fixed")
     h2_vs_local = _ratio_h2("cooperative", "local")
 
+    n_seeds = max((len(m) for m in by_policy.values()), default=0)
+    resolved_t_crit = t_crit_for_n(n_seeds) if t_crit is None else t_crit
+
     return {
         "h1_pass_vs_fixed": h1_vs_fixed["pass"],
         "h1_pass_vs_local": h1_vs_local["pass"],
         "h2_pass_vs_fixed": h2_vs_fixed["pass"],
         "h2_pass_vs_local": h2_vs_local["pass"],
         "h2_tolerance_pct": h2_tolerance_pct,
-        "t_crit": t_crit,
+        "t_crit": resolved_t_crit,
         "policies": policy_stats,
         "h1_vs_fixed": h1_vs_fixed,
         "h1_vs_local": h1_vs_local,

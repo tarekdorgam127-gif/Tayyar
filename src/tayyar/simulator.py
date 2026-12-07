@@ -89,6 +89,11 @@ class Simulator:
         self._service_counters: dict[str, int] = {ap_id: 0 for ap_id in self._queues}
         self._in_transit: dict[int, Car] = {}
         self._sorted_intersections = tuple(sorted(network.intersections))
+        missing_agents = [i for i in self._sorted_intersections if i not in agents]
+        if missing_agents:
+            raise ValueError(
+                f"Simulator requires an agent for every intersection; missing: {', '.join(missing_agents)}"
+            )
         self._sorted_approach_ids = tuple(sorted(self._queues.keys()))
         self._approaches_by_inter: dict[str, tuple[str, ...]] = {
             inter: tuple(
@@ -136,29 +141,21 @@ class Simulator:
         state_remaining: dict[str, int] = {}
         served_approaches: set[str] = set()
         for inter in self._sorted_intersections:
-            agent = self.agents.get(inter)
-            if agent is None:
-                # M1 movement tests without IntersectionAgent serve all approaches.
-                states[inter] = "GREEN_ALL"
-                state_remaining[inter] = 0
-                served_approaches.update(self._approaches_by_inter[inter])
-            else:
-                states[inter] = agent.state
-                state_remaining[inter] = getattr(agent, "state_remaining", 0)
-                if hasattr(agent, "served_approaches"):
-                    served_approaches.update(agent.served_approaches())
+            agent = self.agents[inter]
+            states[inter] = agent.state
+            state_remaining[inter] = getattr(agent, "state_remaining", 0)
+            if hasattr(agent, "served_approaches"):
+                served_approaches.update(agent.served_approaches())
 
         # 5. Move
-        # 5a: decrement service counters, then cross head vehicle on served approaches.
+        # 5a: decrement positive service counters (cooldown ticks cannot cross);
+        # cross head vehicle only when counter was already 0 before this tick.
         crossed_ids: set[int] = set()
         for ap_id in self._sorted_approach_ids:
             if self._service_counters[ap_id] > 0:
                 self._service_counters[ap_id] -= 1
-            if (
-                ap_id in served_approaches
-                and self._service_counters[ap_id] == 0
-                and self._queues[ap_id]
-            ):
+                continue
+            if ap_id in served_approaches and self._queues[ap_id]:
                 car = self._queues[ap_id].popleft()
                 self._service_counters[ap_id] = self.cfg.service_ticks_per_vehicle - 1
                 if car.next_index < len(car.route.links):

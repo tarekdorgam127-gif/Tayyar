@@ -47,7 +47,7 @@
 | --- | --- | --- | --- | --- |
 | `fixed` | `32.98s` | `20.62s` | `20.49s` | `428.0` |
 | `local` | `19.98s` | `22.01s` | `35.60s` | `614.8` |
-| `cooperative` | `20.35s` | `25.15s` | `39.62s` | `565.6` |
+| `cooperative` | `20.35s` | `25.15s` | `39.62s` | `565.5` |
 
 ![Corridor Bucket Breakdown](figures/corridor_buckets.png)
 

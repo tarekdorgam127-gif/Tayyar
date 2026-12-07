@@ -136,7 +136,7 @@ Transitions and their tick:
 
 A vehicle that joins a queue during tick `t`, by arrival or by completing a link, cannot cross during tick `t`. Step 5a runs before 5b and 5c, so the earliest crossing is tick `t + 1`. Minimum time in a queue is one tick, and minimum trip time is `travel_ticks` plus at least one tick per approach.
 
-Service on one approach is limited by `service_ticks_per_vehicle`. At the start of step 5a every positive service counter is decremented; a crossing is allowed only when the counter is 0 and the approach is green and past its lost time. After a crossing the counter is set to `service_ticks_per_vehicle - 1`. With the default of 1, one vehicle crosses per served approach per tick.
+Service on one approach is limited by `service_ticks_per_vehicle`. At the start of step 5a every positive service counter is decremented and no crossing occurs on that approach during a tick in which its counter was decremented; a crossing is allowed only when the counter was already 0 and the approach is green and past its lost time. After a crossing the counter is set to `service_ticks_per_vehicle - 1`. With the default of 1, one vehicle crosses per served approach per tick; with `2`, one vehicle crosses every 2 ticks.
 
 ## 5. Signal state machine
 

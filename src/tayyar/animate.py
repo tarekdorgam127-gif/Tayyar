@@ -9,32 +9,6 @@ from pathlib import Path
 
 from tayyar.network import Network, load_network
 
-_NODE_COORDS: dict[str, tuple[float, float]] = {
-    "I00": (0.0, 1.0),
-    "I01": (1.0, 1.0),
-    "I10": (0.0, 0.0),
-    "I11": (1.0, 0.0),
-}
-
-_BOUNDARY_COORDS: dict[str, tuple[float, float]] = {
-    "L:W0-I00": (-0.85, 1.0),
-    "L:I00-W0": (-0.85, 1.0),
-    "L:E0-I01": (1.85, 1.0),
-    "L:I01-E0": (1.85, 1.0),
-    "L:W1-I10": (-0.85, 0.0),
-    "L:I10-W1": (-0.85, 0.0),
-    "L:E1-I11": (1.85, 0.0),
-    "L:I11-E1": (1.85, 0.0),
-    "L:N0-I00": (0.0, 1.85),
-    "L:I00-N0": (0.0, 1.85),
-    "L:S0-I10": (0.0, -0.85),
-    "L:I10-S0": (0.0, -0.85),
-    "L:N1-I01": (1.0, 1.85),
-    "L:I01-N1": (1.0, 1.85),
-    "L:S1-I11": (1.0, -0.85),
-    "L:I11-S1": (1.0, -0.85),
-}
-
 _DIRECTION_OFFSET: dict[str, tuple[float, float]] = {
     "E": (0.0, -0.04),
     "W": (0.0, 0.04),
@@ -49,18 +23,60 @@ _APPROACH_LABEL_OFFSET: dict[str, tuple[float, float]] = {
     "W": (0.14, 0.09),
 }
 
+_ENTRY_DIR_VEC: dict[str, tuple[float, float]] = {
+    "E": (-0.85, 0.0),
+    "W": (0.85, 0.0),
+    "S": (0.0, 0.85),
+    "N": (0.0, -0.85),
+}
 
-def _link_endpoints(link_id: str, network: Network) -> tuple[tuple[float, float], tuple[float, float]]:
+_EXIT_DIR_VEC: dict[str, tuple[float, float]] = {
+    "E": (0.85, 0.0),
+    "W": (-0.85, 0.0),
+    "S": (0.0, -0.85),
+    "N": (0.0, 0.85),
+}
+
+
+def _compute_layout(
+    network: Network,
+) -> tuple[dict[str, tuple[float, float]], dict[str, tuple[float, float]]]:
+    rows = [int(inter[1]) for inter in network.intersections]
+    max_row = max(rows) if rows else 0
+    node_coords = {
+        inter: (float(int(inter[2])), float(max_row - int(inter[1])))
+        for inter in network.intersections
+    }
+
+    boundary_coords: dict[str, tuple[float, float]] = {}
+    for lk in network.links:
+        if lk.from_ is None and lk.to is not None:
+            nx, ny = node_coords[lk.to]
+            dx, dy = _ENTRY_DIR_VEC[lk.direction]
+            boundary_coords[lk.id] = (nx + dx, ny + dy)
+        elif lk.from_ is not None and lk.to is None:
+            nx, ny = node_coords[lk.from_]
+            dx, dy = _EXIT_DIR_VEC[lk.direction]
+            boundary_coords[lk.id] = (nx + dx, ny + dy)
+    return node_coords, boundary_coords
+
+
+def _link_endpoints(
+    link_id: str,
+    network: Network,
+    node_coords: dict[str, tuple[float, float]],
+    boundary_coords: dict[str, tuple[float, float]],
+) -> tuple[tuple[float, float], tuple[float, float]]:
     lk = network.link_by_id(link_id)
     if lk.from_ is not None and lk.to is not None:
-        p0 = _NODE_COORDS[lk.from_]
-        p1 = _NODE_COORDS[lk.to]
+        p0 = node_coords[lk.from_]
+        p1 = node_coords[lk.to]
     elif lk.from_ is None and lk.to is not None:
-        p0 = _BOUNDARY_COORDS[link_id]
-        p1 = _NODE_COORDS[lk.to]
+        p0 = boundary_coords[link_id]
+        p1 = node_coords[lk.to]
     elif lk.from_ is not None and lk.to is None:
-        p0 = _NODE_COORDS[lk.from_]
-        p1 = _BOUNDARY_COORDS[link_id]
+        p0 = node_coords[lk.from_]
+        p1 = boundary_coords[link_id]
     else:
         raise ValueError(f"Link {link_id!r} has both endpoints null")
     ox, oy = _DIRECTION_OFFSET[lk.direction]
@@ -101,14 +117,22 @@ def animate(
         repo_root = Path(__file__).resolve().parent.parent.parent
         net_file = repo_root / network_path
     network = load_network(str(net_file))
+    node_coords, boundary_coords = _compute_layout(network)
+    known_links = {lk.id for lk in network.links}
 
     trace_by_tick: dict[int, dict[str, str]] = defaultdict(dict)
     policy_name = ""
     seed_val = ""
     with trace_file.open("r", newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
+            inter = row["intersection"]
+            if inter not in node_coords:
+                raise ValueError(
+                    f"Network '{network_path}' does not match trace '{trace_file}': "
+                    f"unknown intersection {inter!r}. Pass --network <path> matching the run."
+                )
             t = int(row["tick"])
-            trace_by_tick[t][row["intersection"]] = row["state"]
+            trace_by_tick[t][inter] = row["state"]
             if not policy_name:
                 policy_name = row["policy"]
                 seed_val = row["seed"]
@@ -123,6 +147,11 @@ def animate(
                 continue
             state = row["state"]
             link_id = row["link"]
+            if link_id not in known_links:
+                raise ValueError(
+                    f"Network '{network_path}' does not match positions '{positions_file}': "
+                    f"unknown link {link_id!r}. Pass --network <path> matching the run."
+                )
             if state == "QUEUED":
                 ap = network.approach_for_link(link_id)
                 if ap is not None:
@@ -131,7 +160,7 @@ def animate(
                 lk = network.link_by_id(link_id)
                 remaining = int(row["remaining"])
                 frac = max(0.0, min(1.0, (lk.travel_ticks - remaining) / lk.travel_ticks))
-                p0, p1 = _link_endpoints(link_id, network)
+                p0, p1 = _link_endpoints(link_id, network, node_coords, boundary_coords)
                 x = p0[0] + frac * (p1[0] - p0[0])
                 y = p0[1] + frac * (p1[1] - p0[1])
                 transit_by_tick[t].append((x, y, _corridor_color(link_id)))
@@ -148,15 +177,19 @@ def animate(
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
 
+    all_pts = list(node_coords.values()) + list(boundary_coords.values())
+    xs = [p[0] for p in all_pts]
+    ys = [p[1] for p in all_pts]
+
     fig, ax = plt.subplots(figsize=(8, 7.5), dpi=120)
-    ax.set_xlim(-1.05, 2.05)
-    ax.set_ylim(-1.05, 2.05)
+    ax.set_xlim(min(xs) - 0.25, max(xs) + 0.25)
+    ax.set_ylim(min(ys) - 0.25, max(ys) + 0.25)
     ax.set_aspect("equal")
     ax.axis("off")
 
     # Draw static road links with corridor coloring
     for lk in network.links:
-        p0, p1 = _link_endpoints(lk.id, network)
+        p0, p1 = _link_endpoints(lk.id, network, node_coords, boundary_coords)
         ax.plot(
             [p0[0], p1[0]],
             [p0[1], p1[1]],
@@ -178,7 +211,7 @@ def animate(
     sq_size = 0.22
     patches: dict[str, Rectangle] = {}
     sq_texts: dict[str, plt.Text] = {}
-    for inter, (nx, ny) in _NODE_COORDS.items():
+    for inter, (nx, ny) in node_coords.items():
         rect = Rectangle(
             (nx - sq_size / 2, ny - sq_size / 2),
             sq_size,
@@ -205,7 +238,7 @@ def animate(
     # Approach queue labels
     q_texts: dict[str, plt.Text] = {}
     for ap in network.approaches:
-        nx, ny = _NODE_COORDS[ap.intersection]
+        nx, ny = node_coords[ap.intersection]
         dx, dy = _APPROACH_LABEL_OFFSET[ap.direction]
         q_texts[ap.id] = ax.text(
             nx + dx,

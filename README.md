@@ -2,9 +2,9 @@
 
 > Decentralized multi-agent traffic signal control on a 2x2 urban corridor grid, inspired by Cairo's parallel arterial imbalance.
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![Python >=3.10](https://img.shields.io/badge/python-%3E%3D3.10-blue.svg)](pyproject.toml)
 [![Managed with uv](https://img.shields.io/badge/packaging-uv-6e40c9.svg)](uv.lock)
-[![Tests: 36 passed](https://img.shields.io/badge/pytest-36%20passed-2ea44f.svg)](tests/)
+[![Tests: 41 passed](https://img.shields.io/badge/pytest-41%20passed-2ea44f.svg)](tests/)
 [![Deterministic](https://img.shields.io/badge/simulation-deterministic-0969da.svg)](docs/design_notes.md)
 
 ---
@@ -112,7 +112,7 @@ Tayyar uses [`uv`](https://docs.astral.sh/uv/) with Python `3.11` and a committe
 uv sync
 ```
 
-### 2. Run the Full Test Suite (`36` tests)
+### 2. Run the Full Test Suite (`41` tests)
 ```bash
 uv run pytest -q
 ```
@@ -166,7 +166,7 @@ Across `20` independent seeds (`0..19`, `3600` ticks with `300`-tick warm-up, `t
 
 - **H1 vs `fixed`**: **PASS** (`-4.1112s`, 95% CI `[-4.8158, -3.4067]`, `-14.22%` wait reduction).
 - **H1 vs `local`**: **FAIL** (`+1.4552s`, 95% CI `[+0.7460, +2.1644]`).
-- **H2 (Light Corridor `<= +5.0%` Guard)**: **FAIL** (`+21.97%` vs `fixed`, `+14.29%` vs `local`). Un-discounted upstream queue pressure (`w_neighbour = 0.5`) over-holds green durations, reducing phase switches (`565.6` vs `614.8`) and shifting delay onto Corridor B and cross streets.
+- **H2 (Light Corridor `<= +5.0%` Guard)**: **FAIL** (`+21.97%` vs `fixed`, `+14.29%` vs `local`). Un-discounted upstream queue pressure (`w_neighbour = 0.5`) over-holds green durations, reducing phase switches (`565.5` vs `614.8`) and shifting delay onto Corridor B and cross streets.
 
 ### Kaggle 4-Junction Validation ([`configs/experiment_kaggle_sample.json`](configs/experiment_kaggle_sample.json))
 
@@ -194,7 +194,7 @@ Tayyar/
 │   ├── animate.py                  # Matplotlib MP4/GIF traffic visualizer
 │   └── cli.py                      # Entry points: run, compare, animate
 ├── experiments/                    # Thin drivers for 60-run comparison & summary charts
-├── tests/                          # 36 unit, determinism, conservation, and statistical tests
+├── tests/                          # 41 unit, end-to-end, determinism, conservation, and statistical tests
 ├── results/reference/              # Committed byte-exact 60-run reference summary.csv
 └── docs/                           # Project documentation, steps summary & experimental findings
 ```

@@ -12,7 +12,7 @@ This document locks the 8 internal contract and wiring decisions verified agains
 
 ### 2.1 `IntersectionAgent` vs `PolicyConfig` & Tick-0 Initialization
 - **Contract**: `IntersectionAgent(cfg: AgentConfig, network: Network, policy: Policy, *, policy_cfg: PolicyConfig | None = None)` preserves the positional 3-argument signature in `docs/TECHNICAL_SPECIFICATION.md` §10 while allowing `Simulator` (or callers) to bind `PolicyConfig`. If `policy_cfg` is omitted, default `PolicyConfig` values (`green_min_s=10, green_max_s=45, fixed_green_s=28, k_s_per_vehicle=2.0, w_neighbour=0.5, hysteresis_vehicles=1`) apply.
-- **Tick-0 Initialization**: Tick `0` begins in `GREEN_NS` with duration computed from the tick-0 step-2 observation as if decided at tick `-1` (`Decision(phase="NS", green_ticks=..., at_tick=-1)`). Tick-0 initialization is NOT a `GREEN_* -> ALL_RED_*` transition and never increments `switches_total`.
+- **Tick-0 Initialization**: Tick `0` invokes `policy.choose` on `Observation(tick=0, queues=..., state="INIT", state_remaining=0)` and applies the policy's returned `Decision(phase=chosen.phase, green_ticks=chosen.green_ticks, at_tick=-1)`. Under `INIT`, both `FixedPolicy` and `LocalCooperativePolicy` (on empty tick-0 queues) naturally choose `"NS"`, so tick `0` begins in `GREEN_NS` without forcing or discarding the policy's choice and without counting tick-0 init in `switches_total`.
 
 ### 2.2 `state_remaining` Countdown & `switches_total` Boundary
 - **Invariant**: `state_remaining` counts ticks remaining in the current state *after* the current tick (reaching `0` on the final tick of the state):

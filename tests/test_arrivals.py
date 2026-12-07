@@ -6,10 +6,13 @@ import math
 import random
 from pathlib import Path
 
+from tayyar.agent import IntersectionAgent
 from tayyar.arrivals import ArrivalProcess
+from tayyar.bus import MessageBus
 from tayyar.config import load_demand
 from tayyar.metrics import MetricsRecorder
 from tayyar.network import load_network
+from tayyar.policies import FixedPolicy
 from tayyar.simulator import AgentConfig, PolicyConfig, SimConfig, Simulator
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -68,7 +71,10 @@ def test_tick_zero_arrivals_not_served_at_tick_zero() -> None:
         policy_cfg=PolicyConfig(),
     )
     rec = MetricsRecorder("fixed", 0, 0, 1)
-    sim = Simulator(net, {}, None, proc, cfg, rec)
+    agent = IntersectionAgent(
+        AgentConfig("I00", 3, 3, 5), net, FixedPolicy(), policy_cfg=PolicyConfig()
+    )
+    sim = Simulator(net, {"I00": agent}, MessageBus(), proc, cfg, rec)
     res = sim.run()
 
     assert len(res.cars) >= 1

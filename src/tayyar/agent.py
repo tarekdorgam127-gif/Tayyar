@@ -33,7 +33,7 @@ class IntersectionAgent:
         self.policy = policy
         self.policy_cfg = policy_cfg if policy_cfg is not None else PolicyConfig()
 
-        self.state: str = "ALL_RED_AFTER_EW"
+        self.state: str = "INIT"
         self.state_remaining: int = 0
         self._elapsed_in_state: int = 0
         self._initialized: bool = False
@@ -206,13 +206,12 @@ class IntersectionAgent:
             init_obs = Observation(
                 tick=0,
                 queues=dict(obs.queues),
-                state="ALL_RED_AFTER_EW",
+                state="INIT",
                 state_remaining=0,
             )
             chosen = self.decide(init_obs)
-            # Tick 0 always starts in GREEN_NS as if decided at tick -1.
             self.apply(
-                Decision(phase="NS", green_ticks=chosen.green_ticks, at_tick=-1)
+                Decision(phase=chosen.phase, green_ticks=chosen.green_ticks, at_tick=-1)
             )
             self._last_obs = Observation(
                 tick=0,

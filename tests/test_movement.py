@@ -24,6 +24,39 @@ class _ScriptedArrivals(ArrivalProcess):
         return self._script.get(tick, ())
 
 
+class _AllOpenTestAgent:
+    """Test-only agent fixture keeping all approaches open for M1 movement checks."""
+
+    def __init__(self, intersection_id: str, network) -> None:
+        self.intersection_id = intersection_id
+        self.state = "GREEN_EW"
+        self.state_remaining = 999
+        self._approaches = tuple(
+            ap.id for ap in network.approaches if ap.intersection == intersection_id
+        )
+
+    def observe(self, queues: dict[str, int], tick: int) -> dict[str, int]:
+        _ = tick
+        return queues
+
+    def receive(self, msg) -> None:
+        _ = msg
+
+    def step_decide(self, obs) -> None:
+        _ = obs
+
+    def served_approaches(self) -> tuple[str, ...]:
+        return self._approaches
+
+    def outbox(self, tick: int) -> tuple:
+        _ = tick
+        return ()
+
+
+def _open_agents(network) -> dict[str, _AllOpenTestAgent]:
+    return {inter: _AllOpenTestAgent(inter, network) for inter in network.intersections}
+
+
 def test_crossing_and_travel_ticks_timing() -> None:
     net = load_network(str(REPO_ROOT / "configs" / "network_single.json"))
     # network_single.json links have travel_ticks = 3
@@ -41,7 +74,7 @@ def test_crossing_and_travel_ticks_timing() -> None:
         policy_cfg=PolicyConfig(),
     )
     rec = MetricsRecorder("fixed", 0, 0, 6)
-    sim = Simulator(net, {}, None, arrivals, cfg, rec)
+    sim = Simulator(net, _open_agents(net), None, arrivals, cfg, rec)
 
     # Tick 0: arrives in step 5c -> QUEUED
     sim.step()
@@ -86,7 +119,7 @@ def test_single_link_route_edge_case() -> None:
         policy_cfg=PolicyConfig(),
     )
     rec = MetricsRecorder("fixed", 0, 0, 6)
-    sim = Simulator(net, {}, None, arrivals, cfg, rec)
+    sim = Simulator(net, _open_agents(net), None, arrivals, cfg, rec)
     res = sim.run()
 
     assert res.mass_balance_ok is True
@@ -110,7 +143,7 @@ def test_mass_balance_600_tick_run_and_conservation_check() -> None:
         policy_cfg=PolicyConfig(),
     )
     rec = MetricsRecorder("fixed", 5, 100, 600)
-    sim = Simulator(net, {}, None, arrivals, cfg, rec)
+    sim = Simulator(net, _open_agents(net), None, arrivals, cfg, rec)
     res = sim.run()
 
     assert res.mass_balance_ok is True
@@ -127,3 +160,36 @@ def test_mass_balance_600_tick_run_and_conservation_check() -> None:
     rec_check.record_tick(0, {"I00:E": 12}, {"I00": "GREEN_EW"}, 8)
     with pytest.raises(MassBalanceError):
         rec_check.record_tick(1, {"I00:E": 11}, {"I00": "GREEN_EW"}, 8)
+
+
+def test_service_ticks_per_vehicle_throttles_crossing_rate() -> None:
+    net = load_network(str(REPO_ROOT / "configs" / "network_single.json"))
+    route = net.route_for("L:W0-I00", "L:I00-E0")
+
+    def run_saturated(service_ticks: int) -> int:
+        # 20 vehicles queued at tick 0 -> saturated for 10 ticks of crossing (ticks 1..10)
+        script = {0: tuple(("L:W0-I00", route) for _ in range(20))}
+        cfg = SimConfig(
+            seed=0,
+            ticks=15,
+            warmup_ticks=0,
+            message_delay_ticks=1,
+            service_ticks_per_vehicle=service_ticks,
+            policy="fixed",
+            agents={"I00": AgentConfig("I00", 3, 3, 5)},
+            policy_cfg=PolicyConfig(),
+        )
+        rec = MetricsRecorder("fixed", 0, 0, 15)
+        res = Simulator(net, _open_agents(net), None, _ScriptedArrivals(script), cfg, rec).run()
+        return res.summary.completed_cars
+
+    # Crossings happen on ticks 1..11 (11 ticks total, travel_ticks=3 -> exit on ticks 4..14):
+    # service=1 crosses 11 cars (ticks 1..11), service=2 crosses 6 cars (1,3,5,7,9,11),
+    # service=3 crosses 4 cars (1,4,7,10).
+    c1 = run_saturated(1)
+    c2 = run_saturated(2)
+    c3 = run_saturated(3)
+    assert c1 == 11
+    assert c2 == 6
+    assert c3 == 4
+    assert c2 < c1 and c3 < c2
